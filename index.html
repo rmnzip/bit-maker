@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ditherpunk - 1-Bit Halftone Image Maker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    min-height: 100vh;
+  }
+
+  h1 {
+    text-align: center;
+    padding: 24px 16px 8px;
+    font-size: 1.6rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: #fff;
+  }
+
+  .subtitle {
+    text-align: center;
+    font-size: 0.75rem;
+    color: #666;
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+
+  .app {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px 40px;
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed #333;
+    border-radius: 8px;
+    padding: 60px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    margin-bottom: 20px;
+  }
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: #fff;
+    background: #111;
+  }
+  .dropzone p { font-size: 1rem; color: #888; }
+  .dropzone .hint { font-size: 0.7rem; color: #555; margin-top: 8px; }
+  .dropzone.has-image { padding: 12px; }
+
+  #fileInput { display: none; }
+
+  /* Controls */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 8px;
+    padding: 20px;
+  }
+  .control-group label {
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #888;
+    margin-bottom: 6px;
+  }
+  .control-group input[type="range"] {
+    width: 100%;
+    accent-color: #fff;
+  }
+  .control-group .value {
+    text-align: right;
+    font-size: 0.75rem;
+    color: #aaa;
+    margin-top: 2px;
+  }
+  .control-group select {
+    width: 100%;
+    background: #1a1a1a;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    border-radius: 4px;
+  }
+
+  .checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .checkbox-group input { accent-color: #fff; }
+  .checkbox-group label {
+    font-size: 0.75rem;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* Buttons */
+  .actions {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: #fff;
+    color: #000;
+    border: none;
+    padding: 10px 24px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: opacity 0.2s;
+  }
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.3; cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    color: #fff;
+    border: 1px solid #444;
+  }
+
+  /* Output */
+  .output {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .preview-panel {
+    flex: 1;
+    min-width: 300px;
+  }
+  .preview-panel h3 {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #555;
+    margin-bottom: 8px;
+  }
+  .canvas-wrap {
+    background: #000;
+    border: 1px solid #222;
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .canvas-wrap canvas {
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+
+<h1>Ditherpunk</h1>
+<p class="subtitle">1-Bit Halftone Image Maker</p>
+
+<div class="app">
+  <!-- Drop zone -->
+  <div class="dropzone" id="dropzone">
+    <p>Drop an image here or click to upload</p>
+    <p class="hint">PNG, JPG, WEBP</p>
+  </div>
+  <input type="file" id="fileInput" accept="image/*">
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="control-group">
+      <label>Dot Grid Size</label>
+      <input type="range" id="gridSize" min="2" max="20" value="6" step="1">
+      <div class="value" id="gridSizeVal">6 px</div>
+    </div>
+    <div class="control-group">
+      <label>Contrast</label>
+      <input type="range" id="contrast" min="0.5" max="3" value="1.5" step="0.05">
+      <div class="value" id="contrastVal">1.5</div>
+    </div>
+    <div class="control-group">
+      <label>Brightness</label>
+      <input type="range" id="brightness" min="-100" max="100" value="0" step="1">
+      <div class="value" id="brightnessVal">0</div>
+    </div>
+    <div class="control-group">
+      <label>Blur (pre-process)</label>
+      <input type="range" id="blur" min="0" max="5" value="1" step="0.5">
+      <div class="value" id="blurVal">1 px</div>
+    </div>
+    <div class="control-group">
+      <label>Output Scale</label>
+      <input type="range" id="scale" min="0.25" max="2" value="1" step="0.25">
+      <div class="value" id="scaleVal">1x</div>
+    </div>
+    <div class="control-group">
+      <label>Dot Shape</label>
+      <select id="dotShape">
+        <option value="square">Square (Pixel)</option>
+        <option value="circle">Circle</option>
+      </select>
+      <div class="checkbox-group">
+        <input type="checkbox" id="invert">
+        <label for="invert">Invert (white bg)</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button id="processBtn" disabled>Process</button>
+    <button id="downloadBtn" class="secondary" disabled>Download PNG</button>
+  </div>
+
+  <!-- Output -->
+  <div class="output">
+    <div class="preview-panel">
+      <h3>Original (preprocessed)</h3>
+      <div class="canvas-wrap">
+        <canvas id="preCanvas"></canvas>
+      </div>
+    </div>
+    <div class="preview-panel">
+      <h3>1-Bit Halftone Output</h3>
+      <div class="canvas-wrap">
+        <canvas id="outCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const processBtn = document.getElementById('processBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const preCanvas = document.getElementById('preCanvas');
+  const outCanvas = document.getElementById('outCanvas');
+
+  const gridSizeInput = document.getElementById('gridSize');
+  const contrastInput = document.getElementById('contrast');
+  const brightnessInput = document.getElementById('brightness');
+  const blurInput = document.getElementById('blur');
+  const scaleInput = document.getElementById('scale');
+  const dotShapeInput = document.getElementById('dotShape');
+  const invertInput = document.getElementById('invert');
+
+  let sourceImage = null;
+
+  // --- UI value displays ---
+  function updateDisplays() {
+    document.getElementById('gridSizeVal').textContent = gridSizeInput.value + ' px';
+    document.getElementById('contrastVal').textContent = contrastInput.value;
+    document.getElementById('brightnessVal').textContent = brightnessInput.value;
+    document.getElementById('blurVal').textContent = blurInput.value + ' px';
+    document.getElementById('scaleVal').textContent = scaleInput.value + 'x';
+  }
+  [gridSizeInput, contrastInput, brightnessInput, blurInput, scaleInput].forEach(el => {
+    el.addEventListener('input', updateDisplays);
+  });
+
+  // --- Drag & drop ---
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) loadFile(file);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) loadFile(fileInput.files[0]);
+  });
+
+  function loadFile(file) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        sourceImage = img;
+        processBtn.disabled = false;
+        dropzone.innerHTML = '<p>Image loaded: ' + file.name + ' (' + img.width + 'x' + img.height + ')</p><p class="hint">Click or drop to replace</p>';
+        dropzone.classList.add('has-image');
+        process();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // --- Processing ---
+  processBtn.addEventListener('click', process);
+
+  function process() {
+    if (!sourceImage) return;
+
+    const scale = parseFloat(scaleInput.value);
+    const gridSize = parseInt(gridSizeInput.value);
+    const contrast = parseFloat(contrastInput.value);
+    const brightness = parseInt(brightnessInput.value);
+    const blurAmount = parseFloat(blurInput.value);
+    const dotShape = dotShapeInput.value;
+    const invert = invertInput.checked;
+
+    const w = Math.round(sourceImage.width * scale);
+    const h = Math.round(sourceImage.height * scale);
+
+    // --- Step 1: Preprocess (contrast + blur) ---
+    const preCtx = preCanvas.getContext('2d');
+    preCanvas.width = w;
+    preCanvas.height = h;
+
+    // Apply blur via CSS filter on an offscreen canvas
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w;
+    offscreen.height = h;
+    const offCtx = offscreen.getContext('2d');
+
+    // Draw with blur
+    offCtx.filter = 'blur(' + blurAmount + 'px)';
+    offCtx.drawImage(sourceImage, 0, 0, w, h);
+    offCtx.filter = 'none';
+
+    // Get pixel data and apply contrast + brightness + grayscale
+    const imageData = offCtx.getImageData(0, 0, w, h);
+    const data = imageData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      // Grayscale (luminance)
+      let lum = 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+
+      // Brightness
+      lum += brightness;
+
+      // Contrast (around midpoint 128)
+      lum = ((lum - 128) * contrast) + 128;
+
+      // Clamp
+      lum = Math.max(0, Math.min(255, lum));
+
+      data[i] = data[i+1] = data[i+2] = lum;
+    }
+
+    offCtx.putImageData(imageData, 0, 0);
+
+    // Show preprocessed
+    preCtx.drawImage(offscreen, 0, 0);
+
+    // --- Step 2: Halftone rendering ---
+    // Make output canvas size a multiple of grid for clean edges
+    const cols = Math.ceil(w / gridSize);
+    const rows = Math.ceil(h / gridSize);
+    const outW = cols * gridSize;
+    const outH = rows * gridSize;
+
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const outCtx = outCanvas.getContext('2d');
+
+    // Disable anti-aliasing for pixel-perfect ditherpunk look
+    outCtx.imageSmoothingEnabled = false;
+
+    // Fill background
+    outCtx.fillStyle = invert ? '#ffffff' : '#000000';
+    outCtx.fillRect(0, 0, outW, outH);
+
+    // Dot color
+    outCtx.fillStyle = invert ? '#000000' : '#ffffff';
+
+    // Read luminance from preprocessed image
+    const srcData = offCtx.getImageData(0, 0, w, h).data;
+
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        // Sample average luminance for this grid cell
+        let totalLum = 0;
+        let count = 0;
+
+        const startX = col * gridSize;
+        const startY = row * gridSize;
+
+        for (let py = startY; py < startY + gridSize && py < h; py++) {
+          for (let px = startX; px < startX + gridSize && px < w; px++) {
+            const idx = (py * w + px) * 4;
+            totalLum += srcData[idx]; // already grayscale
+            count++;
+          }
+        }
+
+        const avgLum = totalLum / count; // 0 (black) to 255 (white)
+
+        // Map luminance to dot size
+        // High luminance = big dot (white dot on black bg)
+        // Low luminance = tiny or no dot
+        const normalizedLum = avgLum / 255; // 0..1
+        const dotFraction = normalizedLum; // proportion of cell to fill
+
+        if (dotFraction < 0.02) continue; // skip nearly-black cells
+
+        // Dot size in pixels (integer for pixel-perfect look)
+        const dotSize = Math.max(1, Math.round(gridSize * Math.sqrt(dotFraction)));
+
+        const cx = startX + Math.floor(gridSize / 2);
+        const cy = startY + Math.floor(gridSize / 2);
+
+        if (dotShape === 'circle') {
+          // Draw pixelated circle (no anti-aliasing)
+          const r = dotSize / 2;
+          const left = Math.round(cx - r);
+          const top = Math.round(cy - r);
+          const right = Math.round(cx + r);
+          const bottom = Math.round(cy + r);
+
+          for (let py = top; py < bottom; py++) {
+            for (let px = left; px < right; px++) {
+              const dx = px - cx + 0.5;
+              const dy = py - cy + 0.5;
+              if (dx * dx + dy * dy <= r * r) {
+                outCtx.fillRect(px, py, 1, 1);
+              }
+            }
+          }
+        } else {
+          // Square dot
+          const half = Math.floor(dotSize / 2);
+          outCtx.fillRect(cx - half, cy - half, dotSize, dotSize);
+        }
+      }
+    }
+
+    downloadBtn.disabled = false;
+  }
+
+  // Auto-process on control change
+  [gridSizeInput, contrastInput, brightnessInput, blurInput, scaleInput, dotShapeInput, invertInput].forEach(el => {
+    el.addEventListener('input', () => { if (sourceImage) process(); });
+    el.addEventListener('change', () => { if (sourceImage) process(); });
+  });
+
+  // --- Download ---
+  downloadBtn.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = 'ditherpunk-output.png';
+    link.href = outCanvas.toDataURL('image/png');
+    link.click();
+  });
+})();
+</script>
+
+</body>
+</html>
